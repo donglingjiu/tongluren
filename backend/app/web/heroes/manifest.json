@@ -1,0 +1,23 @@
+{
+  "老周": {
+    "city": {
+      "file": "zhou_city.png",
+      "confidence": 1.0,
+      "desc": "深色夹克,浅蓝色衬衫,灰色裤子,黑色皮鞋,手提黑色公文包 专注"
+    }
+  },
+  "苏晚晴": {
+    "city": {
+      "file": "su_city.png",
+      "confidence": 1.0,
+      "desc": "黑色皮夹克, 白色T恤, 灰色工装裤, 黑色靴子, 黑色背包 平静"
+    }
+  },
+  "林小满": {
+    "city": {
+      "file": "man_city.png",
+      "confidence": 1.0,
+      "desc": "白色连衣裙配蓝色牛仔外套和灰色运动鞋 专注"
+    }
+  }
+}

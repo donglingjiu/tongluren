@@ -1,0 +1,18 @@
+﻿# 敏感与本地数据
+.env
+*.db
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 素材池（仅 heroes/ 精选资产入库）
+hero_in/
+preview.png
+
+# 系统
+.DS_Store
+Thumbs.db
