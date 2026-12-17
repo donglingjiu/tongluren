@@ -16,3 +16,25 @@ preview.png
 # 系统
 .DS_Store
 Thumbs.db
+# Flutter 构建产物与工具目录
+frontend/build/
+frontend/.dart_tool/
+frontend/android/
+frontend/ios/
+frontend/windows/
+frontend/linux/
+frontend/macos/
+frontend/.metadata
+# Dart 开发备份
+frontend/lib/*.bak
+frontend/lib/**/*.bak
+# Python
+__pycache__/
+*.pyc
+backend/.venv/
+# 运行时数据与密钥（宪法：.env 永不入库）
+*.db
+backend/.env
+# 系统
+Thumbs.db
+desktop.ini

@@ -55,3 +55,17 @@ h2{border-bottom:1px solid #ddd;padding-bottom:6px}</style></head><body>
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
     return PRIVACY
+
+# ═══ 组P2 v0.8：Flutter 构建产物接管根路径（原版 index.html 退役 .v1.bak）═══
+import os as _os
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+_ROOT = _os.path.dirname(_os.path.dirname(_HERE))
+_FRONT_BUILD = _os.path.join(_ROOT, "frontend", "build", "web")
+if _os.path.isdir(_FRONT_BUILD) and not any(getattr(_r, "name", "") == "web" for _r in app.router.routes):
+    from fastapi.staticfiles import StaticFiles as _SF
+    # 移除既有 "/" 显式路由（原版 FileResponse）
+    app.router.routes = [_r for _r in app.router.routes
+                         if not (getattr(_r, "path", None) == "/" and getattr(_r, "methods", None) == {"GET"})]
+    # html=True：目录服务 + 自动 index.html；/api 与 /heroes 先注册，优先匹配不受影响
+    app.mount("/", _SF(directory=_FRONT_BUILD, html=True), name="web")
+    print("[P2] Flutter 构建产物已接管 / ——单服务单端口")
