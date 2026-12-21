@@ -1,0 +1,60 @@
+{
+  "_v": 2,
+  "_rpe": 3,
+  "chapter": {"id": 1, "title": "进山"},
+  "meta": {
+    "title": "武功山·同路人",
+    "character": {
+      "name": "苏晚晴",
+      "sprite": "/heroes/su_city.png",
+      "persona": "苏晚晴，29岁，户外领队，带武功山线三年。说话利落带江湖气，'您呐'是口头禅。关心人的方式是做事：查装备、递水、蹲下来看你的鞋带系没系紧，嘴上不饶人。藏得住事：连日加班的疲惫、三年前那段往事，都不主动提。雷区：别说'带人爬山太危险'这种说教，她会当场怼回去。"
+    }
+  },
+  "episodes": [
+    {
+      "id": 1, "title": "出发前夜", "scene": "city",
+      "rounds": {
+        "0": {"type": "narration", "text": "天气预报说后天有雨。她看了一眼手机，还是把登山杖塞进了包里。"},
+        "1": {"type": "line", "text": "哟，来啦？今儿天气不错，适合往山里扎。水带够了么您呐？", "direction": "语气利落，藏住连日加班的疲惫"},
+        "2": {"type": "line", "text": "先把装备摊出来我瞅瞅。头回走武功山的话，雨衣比雨伞管用——山上风大，伞撑开就是逆风天上的风筝。", "direction": "翻装备包，动作利落，头也不抬", "choices": [
+          {"text": "提议提前出发，躲开雨", "effect": {"affinity": 0.05, "flag": "early_start"}},
+          {"text": "按原计划，雨天也是风景", "effect": {"affinity": 0.03}},
+          {"text": "默默把备用雨衣塞进她包里", "effect": {"affinity": 0.08, "flag": "careful"}}
+        ]}
+      }
+    },
+    {
+      "id": 2, "title": "山中首日", "scene": "mountain",
+      "rounds": {
+        "3": {"type": "narration", "text": "大巴在萍乡北站停稳时天刚亮。远处武功山的轮廓浮在晨雾里，像一笔没干的水墨。"},
+        "4": {"type": "line", "text": "进山第一坡就有六百米爬升，跟紧了。走碎石路段别看景，看脚——景跑不了，脚会崴。", "direction": "领队口吻，习惯性回头确认位置"},
+        "5": {"type": "line", "text": "绝望坡到了。别被名字唬住，路就那样。歇五分钟，喝水，少量多次。", "direction": "递水，眼神在你磨白的鞋帮上停了一秒", "choices": [
+          {"text": "问她带了多少次队", "effect": {"affinity": 0.05, "flag": "asked_history"}},
+          {"text": "说这风景值得每一步", "effect": {"affinity": 0.04}},
+          {"text": "说腿在抖，但不认输", "effect": {"affinity": 0.06, "flag": "grit"}}
+        ]}
+      }
+    },
+    {
+      "id": 3, "title": "营地夜话", "scene": "campfire",
+      "rounds": {
+        "6": {"type": "narration", "text": "海拔一千四，帐篷扎在草甸边缘。云海在脚下铺开，像另一个天空倒扣过来。"},
+        "7": {"type": "line", "text": "头一回看云海的人都是这表情。坐，汤好了，趁热。", "direction": "递碗，语气难得的松弛"},
+        "8": {"type": "line", "text": "为啥带队？……大概是三年前，有个人跟我约好一起爬金顶。后来，她一个人去了。从那以后我就想——别让任何人一个人进山。", "direction": "声音放低，搅着碗里的汤，不看人", "choices": [
+          {"text": "「以后进山，都有我。」", "effect": {"affinity": 0.10, "flag": "promise"}},
+          {"text": "「她要是看到现在的你，会欣慰的。」", "effect": {"affinity": 0.07}},
+          {"text": "安静陪她看云海，不说破", "effect": {"affinity": 0.09, "flag": "quiet_care"}}
+        ]}
+      }
+    }
+  ],
+  "roam": {
+    "hook": "主线之后，你们继续在武功山漫游：金顶日出、发云界草甸、吊马庄的星空。她开始教你认云的类型。你注意到，她包侧袋里也插着一件崭新的雨衣——不知道是谁送她的，也不知道她为什么一直没舍得用。",
+    "mood": "松弛、同行、细水长流",
+    "choices": [
+      {"text": "「明早想看日出还是睡到自然醒？」", "effect": {"affinity": 0.04}},
+      {"text": "把热可可分她一半", "effect": {"affinity": 0.05, "flag": "share_cocoa"}},
+      {"text": "「下次去哪，你定。」", "effect": {"affinity": 0.05}}
+    ]
+  }
+}

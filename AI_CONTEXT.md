@@ -31,3 +31,10 @@
 
 ## 上线验收清单（M1）
 公网HTTPS可访问 / 陌生人打开即玩 / 三创新点生效 / 免费10轮硬生效 / 可备份 / /privacy 可访问
+
+## 2026-12-17 · 部署形态变更（组P2 · 用户授权原版退役）
+- **单服务单端口**：FastAPI 挂载 frontend/build/web（html=True）接管根路径——uvicorn 即完整产品
+- **原版退役**：backend 下 index.html → index.html.v1.bak（git 留档可回滚）；其"结伴空白"渲染 bug 随退役关闭（诊断收官：POST /api/conversations 200 全绿，纯原版渲染层问题）
+- **开发期双服务保留**：flutter run（随机端口）+ uvicorn(8000) 跨源开发，CORS allow * 必需；生产单源
+- **契约实证**：api.dart v0.7 与原版 17 端点同源；POST /api/conversations 实测 200——创建对话不依赖 LLM key
+- **Live2D 路线**：web/index.html 曾引 pixi-live2d-display 但缺 Cubism2 runtime（Console 实锤）→ P2 临时移除引用（备份 index.html.pre-v.bak）；组 V1 以 Cubism 4（live2dcubismcore）全套重布

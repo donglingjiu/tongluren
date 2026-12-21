@@ -1,5 +1,6 @@
 ﻿// ═══ 同路人 · api.dart v0.7 —— 契约层（组O全量：端点封装 + QuotaExceeded + 立绘URL）═══
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,11 +15,15 @@ class Api {
   static const String base = 'http://127.0.0.1:8000/api';
   static const String origin = 'http://127.0.0.1:8000';
   static String? _token, _cid;
+  static String? _greeting;
+  /// 结伴成功全局通知（ChatPage 监听自动刷新）
+  static final cidNotifier = ValueNotifier<String?>(null);
   static bool? _styleSyncOn;
-  static bool? isPro;
+  static bool? isPro; static Map<String, dynamic>? heroSet;
 
   static bool get isAuthed => _token != null;
   static String? get curCid => _cid;
+  static String? get charGreeting => _greeting;
   static bool get styleSyncOn => _styleSyncOn ?? true;
 
   /// 立绘 URL（/heroes/x.png → 绝对地址）
@@ -80,6 +85,8 @@ class Api {
     final r = await _req('POST', '/conversations', {'character_id': characterId}) as Map;
     final cid = r['id'] ?? r['conversation_id'];
     _cid = cid?.toString();
+    _greeting = r['greeting']?.toString();
+    cidNotifier.value = _cid;
     return _cid!;
   }
 
@@ -89,7 +96,7 @@ class Api {
   static Future<Map<String, dynamic>> send(String text) async {
     if (_cid == null) throw Exception('尚未结伴同行——先去「相遇」选人');
     return Map<String, dynamic>.from(
-        await _req('POST', '/conversations/$_cid/messages', {'text': text}) as Map);
+        await _req('POST', '/conversations/$_cid/messages', {'content': text}) as Map);
   }
 
   // ── 风格同化开关（合规红线：透明可关）──

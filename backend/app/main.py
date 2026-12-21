@@ -1,4 +1,4 @@
-﻿from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,7 +17,7 @@ app = FastAPI(title="TongLuRen", version="0.1.1", lifespan=lifespan)
 
 app.add_middleware(CORSMiddleware, allow_origins=["*"],
                    allow_methods=["*"], allow_headers=["*"])
-app.include_router(router, prefix="/api")
+app.include_router(router, prefix="/api"); from .routers.script_router import router as script_router; app.include_router(script_router)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 

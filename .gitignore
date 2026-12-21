@@ -38,3 +38,8 @@ backend/.env
 # 系统
 Thumbs.db
 desktop.ini
+
+# debug snapshots
+be-*.txt
+*-dump.txt
+frontend-dump.txt

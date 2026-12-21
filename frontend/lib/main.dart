@@ -1,8 +1,8 @@
-﻿// ═══ 同路人 · Flutter 基座入口（v0.6：启动即免注册登录接线）═══
+// ═══ 同路人 · Flutter 基座入口（v0.6：启动即免注册登录接线）═══
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'theme.dart';
-import 'app.dart';
+import 'app.dart'; import 'pages/book_intro_page.dart'; import 'pages/book_toc_page.dart'; import 'pages/role_page.dart'; import 'pages/read_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +29,8 @@ class TonglurenApp extends StatelessWidget {
               seedColor: themes[i].ac, brightness: Brightness.dark),
           scaffoldBackgroundColor: themes[i].bg,
         ),
-        home: const AppShell(),
+        home: const BookIntroPage(),
+        routes: {'/intro': (_) => const BookIntroPage(), '/toc': (_) => const BookTocPage(), '/role': (_) => const RolePage(), '/read': (_) => const ReadPage()},
       ),
     );
   }

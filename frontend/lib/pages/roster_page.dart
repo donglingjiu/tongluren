@@ -30,7 +30,7 @@ class _RosterPageState extends State<RosterPage> {
     if (_joining) return;
     setState(() => _joining = true);
     try {
-      await Api.create((c['id'] as num).toInt());
+      Api.heroSet = (c['avatar_set'] as Map?)?.cast<String, dynamic>(); await Api.create((c['id'] as num).toInt());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('旅程开始——与「${c['name']}」同行', style: const TextStyle(color: Colors.white)),
