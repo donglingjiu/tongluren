@@ -43,3 +43,4 @@ desktop.ini
 be-*.txt
 *-dump.txt
 frontend-dump.txt
+*.bak

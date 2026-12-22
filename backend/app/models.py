@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 from sqlalchemy import (String, Text, Float, Integer, Boolean, DateTime,
                         ForeignKey, JSON, func, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,7 +32,7 @@ class Conversation(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     character_id: Mapped[int] = mapped_column(ForeignKey("characters.id"))
     affinity: Mapped[float] = mapped_column(Float, default=0.15)
-    total_turns: Mapped[int] = mapped_column(Integer, default=0)
+    total_turns: Mapped[int] = mapped_column(Integer, default=1)
     style_sync_on: Mapped[bool] = mapped_column(Boolean, default=True)
     current_node_key: Mapped[str | None] = mapped_column(String(64))
     line_key: Mapped[str | None] = mapped_column(String(64))
