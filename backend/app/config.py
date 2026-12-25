@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
     llm_model: str = "glm-4-flash"
+    llm_models: str = ""  # 备选模型池（逗号分隔）；留空则仅用 llm_model
+        # 免费池参考: glm-4.7-flash,glm-5.3-flash,glm-5.3,glm-4.5-flash,glm-4.5
     llm_timeout: int = 60
     # Embedding：默认跟随 LLM 提供商（同一个 key），可单独覆盖
     embedding_api_key: str = ""
@@ -20,7 +22,7 @@ class Settings(BaseSettings):
     free_rounds_per_day: int = 10
     context_window: int = 20
     memory_summary_interval: int = 20
-    style_extract_interval: int = 50
+    style_extract_interval: int = 15  # [TEMP] 测试期15，验证风格链后改回50
 
     model_config = SettingsConfigDict(
         env_file=str(_BACKEND_DIR / ".env"),

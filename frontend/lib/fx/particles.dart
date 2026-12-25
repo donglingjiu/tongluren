@@ -13,7 +13,9 @@ class _P {
 class ParticleField extends StatefulWidget {
   final PMode mode;
   final int count;
-  const ParticleField({super.key, this.mode = PMode.firefly, this.count = 85});
+  final Color? core; // 萤火核心色（默认白）
+  final Color? glow; // 外晕色（默认主题ac）
+  const ParticleField({super.key, this.mode = PMode.firefly, this.count = 85, this.core, this.glow});
   @override
   State<ParticleField> createState() => _ParticleFieldState();
 }
@@ -98,7 +100,7 @@ class _ParticleFieldState extends State<ParticleField>
     return CustomPaint(
       painter: _PPainter(
           ps: _ps, blobs: _blobs, t: t, mode: widget.mode,
-          w: sz.width, h: sz.height, tick: _c),
+          w: sz.width, h: sz.height, tick: _c, core: widget.core, glow: widget.glow),
       child: const SizedBox.expand(),
     );
   }
@@ -110,9 +112,11 @@ class _PPainter extends CustomPainter {
   final PMode mode;
   final double w, h;
   final Animation<double> tick;
+  final Color? core;
+  final Color? glow;
   _PPainter({
     required this.ps, required this.blobs, required this.t,
-    required this.mode, required this.w, required this.h, required this.tick,
+    required this.mode, required this.w, required this.h, required this.tick, this.core, this.glow,
   }) : super(repaint: tick);
 
   @override
@@ -120,20 +124,20 @@ class _PPainter extends CustomPainter {
     for (final b in blobs) {
       final c = Offset(b.x * w, b.y * h);
       canvas.drawCircle(c, b.r * 2.6, Paint()
-        ..color = t.ac.withOpacity(.12)
+        ..color = (glow ?? t.ac).withOpacity(.20)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
-      canvas.drawCircle(c, b.r, Paint()..color = Colors.white.withOpacity(.20));
+      canvas.drawCircle(c, b.r, Paint()..color = (core ?? Colors.white).withOpacity(.30));
     }
     for (final p in ps) {
       final c = Offset(p.x * w, p.y * h);
       canvas.drawCircle(c, p.r * 2.4, Paint()
-        ..color = t.ac.withOpacity(.10)
+        ..color = (glow ?? t.ac).withOpacity(.18)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
       final a = mode == PMode.firefly
           ? .40 + .30 * math.sin(tick.value * 600 + p.ph)
           : .75;
       canvas.drawCircle(c, p.r,
-          Paint()..color = Colors.white.withOpacity(a));
+          Paint()..color = (core ?? Colors.white).withOpacity(a));
     }
   }
 

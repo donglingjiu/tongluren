@@ -12,7 +12,8 @@ SUMMARY_PROMPT = """你是记忆沉淀器。阅读以下用户与AI角色的户�
 提炼1~2条"共同经历"记忆。要求：
 - 第一人称复数"我们"开头，含地点/事件/情绪，例："我们在垭口一起看了日出，风很大但很兴奋"
 - 每条不超过40字
-- 只输出 JSON: {"memories": ["...", "..."]}
+- 只能基于对话中真实发生的内容提炼；对话里没有出现的地点/事件/情节严禁编造；若对话没有值得沉淀的共同经历，只输出 {{"memories": []}}
+- 只输出 JSON: {{"memories": ["...", "..."]}}
 对话内容：
 {dialogue}
 """
@@ -28,10 +29,17 @@ def _cosine(a: list, b: list) -> float:
 async def add_memory(db: Session, user_id: int, character_id: int,
                      content: str, kind: str = "experience", importance: float = 0.7):
     emb = await llm.embed([content])
+    if emb:  # 查重：与库内记忆余弦相似度过高则跳过（防周期沉淀覆盖同段剧情）
+        _rows = db.query(MemoryEntry).filter(MemoryEntry.user_id == user_id).order_by(MemoryEntry.created_at.desc()).limit(200).all()
+        for _r in _rows:
+            if _r.embedding and _cosine(emb[0], _r.embedding) > 0.82:
+                print(f"[memory] skip dup: {content[:24]}")
+                return False
     db.add(MemoryEntry(user_id=user_id, character_id=character_id, kind=kind,
                        content=content, importance=importance,
                        embedding=emb[0] if emb else None))
     db.commit()
+    return True
 
 async def summarize_dialogue(db: Session, user_id: int, character_id: int,
                              recent: list[dict]):

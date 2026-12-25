@@ -76,6 +76,39 @@ def get_messages(conv_id: int, user: User = Depends(get_current_user),
 class MsgIn(BaseModel):
     content: str
 
+
+
+@router.delete("/conversations/{conv_id}/messages/last")
+def undo_last_round(conv_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """重roll：撤回最后一轮（该条用户消息及其后所有AI消息），total_turns回退，原文返回前端"""
+    from .models import Conversation, Message
+    conv = db.query(Conversation).filter(Conversation.id == conv_id).first()
+    if not conv or conv.user_id != user.id:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    msgs = db.query(Message).filter(Message.conversation_id == conv_id).order_by(Message.id.desc()).all()
+    idx = next((i for i, m in enumerate(msgs) if m.role == "user"), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail="没有可撤回的用户消息")
+    restored = msgs[idx].content
+    for m in msgs[: idx + 1]:
+        db.delete(m)
+    conv.total_turns = max(0, (conv.total_turns or 0) - 1)
+    db.commit()
+    return {"ok": True, "restored_text": restored, "total_turns": conv.total_turns}
+
+
+
+
+@router.get("/llm/status")
+def llm_status(user: User = Depends(get_current_user)):
+    from .services.llm_client import llm
+    return llm.status()
+
+@router.post("/llm/ping")
+async def llm_ping(user: User = Depends(get_current_user)):
+    from .services.llm_client import llm
+    return await llm.probe()
+
 @router.post("/conversations/{conv_id}/messages")
 async def send(conv_id: int, body: MsgIn, user: User = Depends(get_current_user),
                db: Session = Depends(get_db)):
@@ -85,7 +118,7 @@ async def send(conv_id: int, body: MsgIn, user: User = Depends(get_current_user)
     try:
         result = await chat_service.send_message(db, user, conv, body.content)
     except RuntimeError as e:
-        raise HTTPException(status_code=502, detail=str(e))
+        raise HTTPException(status_code=502, detail="山里信号不好，她的话没能传来——稍后再试一次")
     if not user.is_pro:
         result["quota_left"] = max(0, settings.free_rounds_per_day
                                    - chat_service.quota_used_today(db, user.id))

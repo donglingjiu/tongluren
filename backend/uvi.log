@@ -1,0 +1,4 @@
+[P2] Flutter 构建产物已接管 / ——单服务单端口
+INFO:     127.0.0.1:49670 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49670 - "POST /api/conversations HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49670 - "POST /api/conversations/38/messages HTTP/1.1" 500 Internal Server Error

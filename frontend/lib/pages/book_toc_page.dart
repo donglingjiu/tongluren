@@ -70,7 +70,7 @@ class _BookTocPageState extends State<BookTocPage> {
   void _back() => Navigator.of(context).pushReplacementNamed('/intro');
 
   void _open(int id, String scene) {
-    Navigator.of(context).pushNamed('/read', arguments: id);
+    Navigator.of(context).pushNamed('/read', arguments: {'id': id, 'scene': scene});
   }
 
   @override

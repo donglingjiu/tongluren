@@ -17,11 +17,23 @@ app = FastAPI(title="TongLuRen", version="0.1.1", lifespan=lifespan)
 
 app.add_middleware(CORSMiddleware, allow_origins=["*"],
                    allow_methods=["*"], allow_headers=["*"])
+
+# P3-3: web 产物一律 no-cache（304 绝后患——FastAPI 版）
+@app.middleware("http")
+async def _p3_nocache(request, call_next):
+    resp = await call_next(request)
+    p = request.url.path
+    if p == "/" or p.endswith(".js") or p.endswith(".json") or p.startswith("/assets/"):
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return resp
 app.include_router(router, prefix="/api"); from .routers.script_router import router as script_router; app.include_router(script_router)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
-app.mount("/heroes", StaticFiles(directory=WEB_DIR / "heroes"), name="heroes")
+if (WEB_DIR / "heroes").is_dir():
+    app.mount("/heroes", StaticFiles(directory=WEB_DIR / "heroes"), name="heroes")
+else:
+    print("[warn] web/heroes 缺失——立绘通道暂关（服务照常启动）")
 
 @app.get("/healthz")
 def healthz():
