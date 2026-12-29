@@ -160,3 +160,15 @@ if _os5b.path.isdir(_VUE_DIST5b):
     print("[P5B] 移除旧根挂载", _n0 - _n1, "个；Vue dist 接管 /")
 else:
     print("[P5B] dist 缺失——维持现状")
+
+# ═══ P6: favicon.ico fallback (explicit route promoted to top - root mount would swallow it) ═══
+import os as _os6
+from fastapi.responses import FileResponse as _FR6
+_FAV6 = _os6.path.join(_os6.path.dirname(_os6.path.dirname(_os6.path.dirname(_os6.path.abspath(__file__)))), "dist", "favicon.svg")
+@app.get("/favicon.ico", include_in_schema=False)
+def _favicon6():
+    return _FR6(_FAV6, media_type="image/svg+xml")
+for _r in [_r for _r in app.routes if getattr(_r, "path", "") == "/favicon.ico"]:
+    app.routes.remove(_r)
+    app.routes.insert(0, _r)
+print("[P6] favicon.ico -> svg fallback route promoted")
