@@ -131,3 +131,17 @@ try:
     print(f"[P2fix-v3] 启动预探测锁定模型: {_lc3._resolved_model}")
 except Exception as _e3:
     print(f"[P2fix-v3] 预探测跳过({_e3.__class__.__name__})——首次对话时将自动探测")
+
+# ═══ P5：Vue dist 接管根路径（Flutter SPA 退役；回滚：删除本块即恢复） ═══
+import os as _os5
+from starlette.routing import Mount as _StMount5
+from fastapi.staticfiles import StaticFiles as _SF5
+_VUE_DIST = _os5.path.join(_os5.path.dirname(_os5.path.dirname(_os5.path.dirname(_os5.path.abspath(__file__)))), "dist")
+if _os5.path.isdir(_VUE_DIST):
+    app.router.routes = [_r for _r in app.router.routes
+                         if not ((getattr(_r, "path", None) == "/" and getattr(_r, "methods", None) == {"GET"})
+                                 or (isinstance(_r, _StMount5) and getattr(_r, "path", "") == "/"))]
+    app.mount("/", _SF5(directory=_VUE_DIST, html=True), name="vue")
+    print("[P5] Vue dist 已接管 / ——Flutter SPA 退役")
+else:
+    print("[P5] dist 缺失——维持现状")
