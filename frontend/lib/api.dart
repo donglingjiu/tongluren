@@ -93,10 +93,10 @@ class Api {
   static Future<List<dynamic>> messages() async =>
       _cid == null ? <dynamic>[] : (await _req('GET', '/conversations/$_cid/messages')) as List;
 
-  static Future<Map<String, dynamic>> send(String text) async {
+  static Future<Map<String, dynamic>> send(String text, {int? chapter}) async {
     if (_cid == null) throw Exception('尚未结伴同行——先去「相遇」选人');
     return Map<String, dynamic>.from(
-        await _req('POST', '/conversations/$_cid/messages', {'content': text}) as Map);
+        await _req('POST', '/conversations/$_cid/messages', {'content': text, if (chapter != null) 'chapter': chapter}) as Map);
   }
 
   // ── 风格同化开关（合规红线：透明可关）──

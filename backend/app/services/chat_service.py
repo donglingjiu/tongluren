@@ -102,7 +102,8 @@ def _assemble_system_prompt(ch: Character, style_prompt: str,
     parts.append("\n回复格式（小说式）：环境旁白放进中文括号（）；神态小动作用【】标注（如【抬头看你】【把水壶递过来】）；自己的台词写在括号和方括号外且不要加引号；旁白1句+神态1个+台词1-2句；总共不超过140字；不要复述用户的话。")
     return "\n".join(parts)
 
-async def send_message(db: Session, user: User, conv: Conversation, content: str) -> dict:
+async def send_message(db: Session, user: User, conv: Conversation, content: str,
+                        chapter: int | None = None) -> dict:
     # 1. 配额硬拦截（成本红线，不可移到 UI 层）
     if quota_used_today(db, user.id) >= settings.free_rounds_per_day:
         raise QuotaExceeded()
@@ -138,7 +139,9 @@ async def send_message(db: Session, user: User, conv: Conversation, content: str
         reply = _round["text"]
         db.add(Message(conversation_id=conv.id, role="scene", content=reply))
         db.commit()
-        return {"scene": _chapter_scene(_rid_of(_round)), "reply": reply, "choices": _round_choices, "chapter_title": _round.get("chapter_title", ""), "chapter_idx": _round.get("chapter_idx", 1), "mode": "narration", "affinity": round(conv.affinity, 2), "turns": conv.total_turns}
+        _sc = (_CHAPTER_SCENES.get(chapter) if chapter is not None
+              else _chapter_scene(_rid_of(_round))) or ""
+        return {"scene": _sc, "reply": reply, "choices": _round_choices, "chapter_title": _round.get("chapter_title", ""), "chapter_idx": _round.get("chapter_idx", 1), "mode": "narration", "affinity": round(conv.affinity, 2), "turns": conv.total_turns}
     _script_ctx = ""
     if _round["mode"] == "line":
         _script_ctx = f"导演指示【{_round.get('direction','')}】。本回合台词为预写剧本，内容与信息不可改，按导演指示微调语气使其自然：{_round['text']}"
@@ -186,7 +189,8 @@ async def send_message(db: Session, user: User, conv: Conversation, content: str
             print("style extract error:", _se)
 
     db.commit()
-    scene = _chapter_scene(_rid_of(_round))  # P3-1d 章级scene（SCENE_ANCHOR随之点火）
+    scene = (_CHAPTER_SCENES.get(chapter) if chapter is not None
+            else _chapter_scene(_rid_of(_round))) or ""  # P4: chapter优先 章级scene（SCENE_ANCHOR随之点火）
     return {"scene": scene, "reply": reply, "choices": _round_choices, "chapter_title": _round.get("chapter_title", ""), "chapter_idx": _round.get("chapter_idx", 1),
             "affinity": round(conv.affinity, 2),
             "mode": _round["mode"],

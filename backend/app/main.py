@@ -81,3 +81,53 @@ if _os.path.isdir(_FRONT_BUILD) and not any(getattr(_r, "name", "") == "web" for
     # html=True：目录服务 + 自动 index.html；/api 与 /heroes 先注册，优先匹配不受影响
     app.mount("/", _SF(directory=_FRONT_BUILD, html=True), name="web")
     print("[P2] Flutter 构建产物已接管 / ——单服务单端口")
+
+
+# ====== 剧情配图静态目录 ======
+_scenes_dir = Path(__file__).resolve().parent / "web" / "scenes"
+_scenes_dir.mkdir(exist_ok=True)
+app.mount("/scenes", StaticFiles(directory=str(_scenes_dir)), name="scenes")
+
+# ====== P2fix：/scenes 静态挂载提权到路由首位（幂等，优先于Flutter根接管） ======
+from starlette.routing import Mount as _StMount
+from pathlib import Path as _PfxPath
+from fastapi.staticfiles import StaticFiles as _StFiles
+
+_sc = [r for r in app.routes if isinstance(r, _StMount) and getattr(r, "path", "") == "/scenes"]
+if not _sc:
+    _d = _PfxPath(__file__).resolve().parent / "web" / "scenes"
+    _d.mkdir(exist_ok=True)
+    _sc = [_StMount("/scenes", _StFiles(directory=str(_d)), name="scenes")]
+    app.routes.append(_sc[0])
+for _m in _sc:
+    if _m in app.routes:
+        app.routes.remove(_m)
+app.routes.insert(0, _sc[0])
+print("[P2fix] /scenes mount 提权至路由首位")
+
+# ====== P2fix-v2：/scenes 静态挂载提权（可选增强；图片主链路已走/api/scene-file，不依赖此处） ======
+print("[P2fix-v2] main.py 追加代码已加载")
+from starlette.routing import Mount as _StMount
+from pathlib import Path as _PfxPath
+from fastapi.staticfiles import StaticFiles as _StFiles
+
+_sc = [r for r in app.routes if isinstance(r, _StMount) and getattr(r, "path", "") == "/scenes"]
+if not _sc:
+    _d = _PfxPath(__file__).resolve().parent / "web" / "scenes"
+    _d.mkdir(exist_ok=True)
+    _sc = [_StMount("/scenes", _StFiles(directory=str(_d)), name="scenes")]
+    app.routes.append(_sc[0])
+for _m in _sc:
+    if _m in app.routes:
+        app.routes.remove(_m)
+app.routes.insert(0, _sc[0])
+print("[P2fix-v2] /scenes mount 提权至路由首位")
+
+# ====== P2fix-v3：启动预探测免费模型（导入app时执行一次；已有循环环境自动跳过） ======
+import asyncio as _aio3
+try:
+    from app.services import llm_client as _lc3
+    _aio3.run(_lc3.resolve_model())
+    print(f"[P2fix-v3] 启动预探测锁定模型: {_lc3._resolved_model}")
+except Exception as _e3:
+    print(f"[P2fix-v3] 预探测跳过({_e3.__class__.__name__})——首次对话时将自动探测")

@@ -1,100 +1,77 @@
-# -*- coding: utf-8 -*-
-"""LLM 客户端 v3：多模型池 + 故障自动切换 + 冷却记忆（v1 全接口保留）"""
-import httpx, re, json, asyncio, time
+import asyncio, httpx, re, json, traceback
 from ..config import settings
 
-_DEFAULT_POOL = ["glm-4.7-flash", "glm-5.3-flash", "glm-5.3", "glm-4.5-flash", "glm-4.5"]
+_resolved_model: str | None = None
+_resolve_lock = asyncio.Lock()
 
-class LLMFail(Exception):
-    def __init__(self, msg, is_429=False):
-        super().__init__(msg)
-        self.is_429 = is_429
+async def resolve_model() -> str:
+    """免费模型自动探测：候选逐个最小请求(max_tokens=1)，首个HTTP200者锁定。
+    显式配置的LLM_MODEL优先；429/404等自动跳过；进程内缓存，仅首次调用探测。"""
+    global _resolved_model
+    if _resolved_model:
+        return _resolved_model
+    async with _resolve_lock:
+        if _resolved_model:
+            return _resolved_model
+        cands = []
+        if settings.llm_model:
+            cands.append(settings.llm_model)
+        cands += [m.strip() for m in settings.llm_candidates.split(",") if m.strip()]
+        tried, errors = [], []
+        async with httpx.AsyncClient(timeout=15) as cli:
+            for m in cands:
+                if m in tried:
+                    continue
+                tried.append(m)
+                try:
+                    r = await cli.post(
+                        f"{settings.llm_base_url}/chat/completions",
+                        headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                        json={"model": m, "messages": [{"role": "user", "content": "hi"}],
+                              "max_tokens": 1})
+                    if r.status_code == 200:
+                        globals()["_resolved_model"] = m
+                        print(f"[llm] 免费模型自动探测锁定: {m}（共试{len(tried)}个候选）")
+                        return m
+                    errors.append(f"{m}: HTTP {r.status_code} {r.text[:60]}")
+                except Exception as e:
+                    errors.append(f"{m}: {type(e).__name__}")
+        globals()["_resolved_model"] = settings.llm_model or cands[-1]
+        print("[llm] 全部候选不可用，回退最后候选（对话时将报真实错误）：\n  " + "\n  ".join(errors))
+        return _resolved_model
 
 class LLMClient:
-    """OpenAI 兼容协议客户端（智谱GLM/DeepSeek/通义通用），全异步，唯一 LLM 出入口
-    v3: 同 key 免费模型池——429/5xx/网络错/空回复 自动切换下一个模型，冷却记忆"""
+    """OpenAI 兼容协议客户端，全异步，唯一LLM出入口；自动探测免费模型"""
 
-    def __init__(self):
-        self._cd = {}        # model -> 冷却到期时间戳
-        self._fc = {}        # model -> 连续失败次数
-        self._last_ok = None # 粘性：最近成功的模型优先复用
+    @property
+    def current_model(self) -> str | None:
+        return _resolved_model
 
-    def _pool(self):
-        raw = getattr(settings, "llm_models", "") or ""
-        pool = [m.strip() for m in raw.split(",") if m.strip()]
-        if settings.llm_model and settings.llm_model not in pool:
-            pool.insert(0, settings.llm_model)
-        return pool or list(_DEFAULT_POOL)
-
-    def _pick(self):
-        now = time.time()
-        alive = [m for m in self._pool() if self._cd.get(m, 0) <= now]
-        if alive:
-            return self._last_ok if self._last_ok in alive else alive[0]
-        return min(self._pool(), key=lambda m: self._cd.get(m, 0))  # 全冷却→最快到期强搏
-
-    def _mark_fail(self, m, is_429):
-        self._fc[m] = self._fc.get(m, 0) + 1
-        cd = 90 if is_429 else 60
-        if self._fc[m] >= 3:
-            cd = 300
-        self._cd[m] = time.time() + cd
-
-    def _mark_ok(self, m):
-        self._fc[m] = 0
-        self._cd[m] = 0
-        self._last_ok = m
-
-    def status(self):
-        now = time.time()
-        return {"current": self._last_ok or self._pick(), "pool": self._pool(),
-                "cooldown_s": {m: max(0, int(self._cd.get(m, 0) - now))
-                               for m in self._pool() if self._cd.get(m, 0) > now},
-                "fails": dict(self._fc)}
-
-    async def _call(self, model, messages, temperature):
+    async def chat(self, messages: list[dict], temperature: float = 0.85,
+                   json_mode: bool = False) -> str:
+        model = await resolve_model()
         body = {"model": model, "messages": messages, "temperature": temperature}
         headers = {"Authorization": f"Bearer {settings.llm_api_key}",
                    "Content-Type": "application/json"}
-        async with httpx.AsyncClient(timeout=settings.llm_timeout) as cli:
-            r = await cli.post(f"{settings.llm_base_url}/chat/completions",
-                               headers=headers, json=body)
-            if r.status_code in (429, 500, 502, 503):
-                raise LLMFail(f"{model}: HTTP {r.status_code}", is_429=(r.status_code == 429))
-            r.raise_for_status()
-            content = r.json()["choices"][0]["message"]["content"]
-            if not (content and content.strip()):
-                raise LLMFail(f"{model}: empty/blank content", is_429=False)
-            return content
-
-    async def chat(self, messages: list[dict], temperature: float = 0.85, json_mode: bool = False) -> str:
-        # json_mode 与 v1 一致：flash 系 response_format 不稳，靠提示词+extract_json 兜底，此参数仅保留签名兼容
-        last = None
-        for _ in range(len(self._pool()) + 2):
-            m = self._pick()
-            try:
-                txt = await self._call(m, messages, temperature)
-                self._mark_ok(m)
-                return txt
-            except LLMFail as e:
-                self._mark_fail(m, e.is_429)
-                last = str(e)
-                print(f"[llm] {last} -> 切换下一个模型")
-            except httpx.RequestError as e:
-                self._mark_fail(m, False)
-                last = f"{m}: 无法连接 {type(e).__name__}"
-                print(f"[llm] {last} -> 切换下一个模型")
-        raise RuntimeError(f"LLM模型池全部不可用: {last}")
-
-    async def probe(self):
         try:
-            await self.chat([{"role": "user", "content": "hi"}], temperature=0.1)
-            return {"ok": True, "model": self._last_ok}
+            async with httpx.AsyncClient(timeout=settings.llm_timeout) as cli:
+                r = await cli.post(f"{settings.llm_base_url}/chat/completions",
+                                   headers=headers, json=body)
+                if r.status_code != 200:
+                    raise RuntimeError(f"LLM HTTP {r.status_code}: {r.text[:300]}")
+                data = r.json()
+                try:
+                    return data["choices"][0]["message"]["content"]
+                except (KeyError, IndexError) as e:
+                    raise RuntimeError(
+                        f"LLM响应结构异常: {json.dumps(data, ensure_ascii=False)[:300]}") from e
+        except RuntimeError:
+            raise
         except Exception as e:
-            return {"ok": False, "error": str(e)[:120]}
+            traceback.print_exc()
+            raise RuntimeError(f"LLM调用失败: {type(e).__name__}: {e}")
 
     async def embed(self, texts: list[str]) -> list[list[float]] | None:
-        """v1 原样保留：memory_service 向量检索依赖"""
         if not settings.emb_key:
             return None
         try:
@@ -102,15 +79,51 @@ class LLMClient:
                 r = await cli.post(f"{settings.emb_base_url}/embeddings",
                     headers={"Authorization": f"Bearer {settings.emb_key}"},
                     json={"model": settings.embedding_model, "input": texts})
-                r.raise_for_status()
+                if r.status_code != 200:
+                    print(f"[llm] embed HTTP {r.status_code}: {r.text[:200]}")
+                    return None
                 return [d["embedding"] for d in r.json()["data"]]
         except Exception as e:
-            print(f"[llm] embed failed: {e}")
-            return None
+            traceback.print_exc()
+            return None  # 保持降级语义：检索自动切换关键词路径
 
 def extract_json(text: str) -> dict:
-    """模块级函数：style_service 等以 from .llm_client import extract_json 消费"""
     m = re.search(r"\{.*\}", text, re.S)
     return json.loads(m.group(0)) if m else {}
 
 llm = LLMClient()
+
+# ====== stream-ext：流式对话底层（独立生成器，复用模型锁定与配置） ======
+async def stream_chat(messages: list[dict], temperature: float = 0.85):
+    """OpenAI兼容SSE流式：逐段yield文本增量；自动复用resolve_model()锁定的免费模型"""
+    model = await resolve_model()
+    body = {"model": model, "messages": messages,
+            "temperature": temperature, "stream": True}
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}",
+               "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=settings.llm_timeout) as cli:
+            async with cli.stream("POST", f"{settings.llm_base_url}/chat/completions",
+                                  headers=headers, json=body) as r:
+                if r.status_code != 200:
+                    raw = await r.aread()
+                    raise RuntimeError(f"LLM HTTP {r.status_code}: {raw[:300]!r}")
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    if not payload:
+                        continue
+                    try:
+                        choices = json.loads(payload).get("choices") or [{}]
+                        piece = ((choices[0].get("delta") or {}).get("content")) or ""
+                        if piece:
+                            yield piece
+                    except (KeyError, IndexError, json.JSONDecodeError, ValueError):
+                        continue
+    except RuntimeError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"LLM流式调用失败: {type(e).__name__}: {e}")

@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 // P3: LLM失败兜底话术池
@@ -156,7 +156,7 @@ class _ReadPageState extends State<ReadPage> {
     try {
       final r = await http.post(Uri.parse('$_base/api/conversations/$_convId/messages'),
           headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $_token'},
-          body: json.encode({'content': text.trim()})).timeout(const Duration(seconds: 20));
+          body: json.encode({'content': text.trim(), 'chapter': _chapter})).timeout(const Duration(seconds: 60));
       final d = _dec(r);
       final mode = d['mode']?.toString() ?? 'narration';
       final reply = _pick(d, ['reply'], _fbNext());
@@ -169,7 +169,7 @@ class _ReadPageState extends State<ReadPage> {
       if (aff is num) { final _prev = _affinity; _affinity = aff.toDouble().clamp(0.0, 1.0); if ((_affinity - _prev).abs() >= 0.01 && mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('好感 ${_affinity > _prev ? '+' : ''}${((_affinity - _prev) * 100).round() / 100}'), duration: const Duration(seconds: 1))); } }
       _turns = (d['turns'] is num) ? (d['turns'] as num).toInt() : _turns;
       final _q = d['quota_left']; if (_q is num && _q >= 0) _quota = _q.toInt();
-    if (d['scene'] != null) _bgScene = d['scene'].toString();
+    final _s = d['scene']; if (_s != null && _s.toString().isNotEmpty) _bgScene = _s.toString();
       final ch = (d['choices'] as List?) ?? [];
       _choices = ch.map((e) => e is Map ? (e['text'] ?? '').toString() : e.toString()).where((s) => s.isNotEmpty).toList();
       if (!mounted) return;

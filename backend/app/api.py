@@ -1,4 +1,4 @@
-﻿import json
+import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -75,6 +75,7 @@ def get_messages(conv_id: int, user: User = Depends(get_current_user),
 
 class MsgIn(BaseModel):
     content: str
+    chapter: int | None = None
 
 
 
@@ -116,7 +117,7 @@ async def send(conv_id: int, body: MsgIn, user: User = Depends(get_current_user)
     if not conv or conv.user_id != user.id:
         raise HTTPException(404, "会话不存在")
     try:
-        result = await chat_service.send_message(db, user, conv, body.content)
+        result = await chat_service.send_message(db, user, conv, body.content, chapter=body.chapter)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail="山里信号不好，她的话没能传来——稍后再试一次")
     if not user.is_pro:
@@ -297,3 +298,208 @@ def create_character(body: CharIn, db: Session = Depends(get_db)):
                    avatar_url=body.avatar_url, is_active=True)
     db.add(ch); db.commit(); db.refresh(ch)
     return {"id": ch.id, "name": ch.name}
+
+
+# ====== 剧情配图（文生图，缓存复用，失败降级静态图库） ======
+from .services import image_service
+
+class SceneImgIn(BaseModel):
+    line_key: str
+    node_key: str
+    scene_desc: str            # 场景描述：默认取节点content，也可用户自定义
+    scene_tag: str = "default" # 同一节点多场景时区分，如 sunset/rain
+    character_name: str = ""   # 外观卡角色名，如 苏离
+
+@router.post("/story/scene-image")
+async def make_scene_image(body: SceneImgIn,
+                           user: User = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    url = await image_service.generate_scene_image(
+        body.line_key, body.node_key, body.scene_desc,
+        body.scene_tag, body.character_name)
+    if url:
+        node = (db.query(StoryNode)
+                  .filter(StoryNode.line_key == body.line_key,
+                          StoryNode.node_key == body.node_key).first())
+        if node:
+            node.scene_image = url   # 复用模型已有字段，前端可直接读
+            db.commit()
+    return {"ok": bool(url), "url": url}
+
+# ====== 图库列表：该剧情线下全部已生成配图 ======
+@router.get("/story/scene-images")
+def list_scene_images(line_key: str = "",
+                      user: User = Depends(get_current_user)):
+    from pathlib import Path as _P
+    base = _P(__file__).resolve().parent / "web" / "scenes" / line_key
+    if not line_key or not base.exists():
+        return {"line_key": line_key, "items": []}
+    items = [{"url": f"/api/scene-file/{line_key}/{f.name}", "name": f.name,
+              "size_kb": round(f.stat().st_size / 1024, 1)}
+             for f in sorted(base.glob("*.png"),
+                             key=lambda x: x.stat().st_mtime, reverse=True)]
+    return {"line_key": line_key, "items": items}
+
+# ====== api-ext：图片API化 + 图库列表 + 模型信息（自验证：启动时应看到下方print） ======
+print("[api-ext] scene-file / scene-images / llm-info 路由注册完成")
+from pathlib import Path as _PxPath
+from fastapi.responses import FileResponse as _FileResp
+
+@router.get("/scene-file/{line_key}/{filename}")
+def serve_scene_file(line_key: str, filename: str):
+    if any(bad in filename for bad in ("/", "\\", "..")):
+        raise HTTPException(400, "非法文件名")
+    f = _PxPath(__file__).resolve().parent / "web" / "scenes" / line_key / filename
+    if not f.exists():
+        raise HTTPException(404, "图片不存在")
+    return _FileResp(f)
+
+@router.get("/story/scene-images")
+def list_scene_images(line_key: str = "",
+                      user: User = Depends(get_current_user)):
+    base = _PxPath(__file__).resolve().parent / "web" / "scenes" / line_key
+    if not line_key or not base.exists():
+        return {"line_key": line_key, "items": []}
+    items = [{"url": f"/api/scene-file/{line_key}/{f.name}", "name": f.name,
+              "size_kb": round(f.stat().st_size / 1024, 1)}
+             for f in sorted(base.glob("*.png"),
+                             key=lambda x: x.stat().st_mtime, reverse=True)]
+    return {"line_key": line_key, "items": items}
+
+@router.get("/debug/llm-info")
+def llm_info():
+    return {"resolved_model": llm.current_model,
+            "candidates": settings.llm_candidates}
+
+# ====== sse-ext：流式对话端点（跨模块复用chat_service组件，行为对齐send_message） ======
+print("[sse-ext] messages/stream 路由注册完成")
+from fastapi.responses import StreamingResponse
+from .services import safety_service
+from .services.llm_client import stream_chat
+
+class StreamIn(BaseModel):
+    content: str
+    chapter: int | None = None
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+@router.post("/conversations/{conv_id}/messages/stream")
+async def send_message_stream(conv_id: int, body: StreamIn,
+                              user: User = Depends(get_current_user),
+                              db: Session = Depends(get_db)):
+    conv = db.get(Conversation, conv_id)
+    if not conv or conv.user_id != user.id:
+        raise HTTPException(404, "会话不存在")
+
+    async def gen():
+        try:
+            # ① 配额硬拦截
+            if chat_service.quota_used_today(db, user.id) >= settings.free_rounds_per_day:
+                yield _sse("error", {"detail": "今天的免费对话轮数用完啦（每日10轮）。次日恢复～"}); return
+            # ② 输入安全（对齐：不推进回合、不扣配额）
+            _safe = safety_service.check_input(body.content)
+            if _safe:
+                yield _sse("delta", {"t": _safe})
+                yield _sse("done", {"scene": "", "reply": _safe, "choices": [], "mode": "safe",
+                                    "turns": conv.total_turns, "chapter_title": "", "chapter_idx": 0,
+                                    "affinity": round(conv.affinity, 2), "quota_left": -1})
+                return
+            # ③ 用户消息落盘 + 剧本时钟推进（与send_message逐字对齐）
+            ch = db.get(Character, conv.character_id)
+            db.add(Message(conversation_id=conv.id, role="user", content=body.content))
+            conv.total_turns += 1
+            db.commit()
+            # ④ 取数：记忆 / 风格 / 导演
+            try:
+                memories = await memory_service.search(db, user.id, conv.character_id, body.content)
+            except Exception:
+                memories = []
+            _card = style_service.get_latest_card(db, user.id)
+            if conv.style_sync_on and _card is not None:
+                fusion = style_service.compute_fusion(conv.affinity, conv.total_turns)
+                style_prompt = style_service.build_style_prompt(_card.data, fusion)
+            else:
+                style_prompt = ""
+            _round = chat_service._director(conv)
+            _round_choices = _round.get("choices") or []
+            yield _sse("meta", {"mode": _round["mode"], "chapter_title": _round.get("chapter_title", ""),
+                                "chapter_idx": _round.get("chapter_idx", 1), "choices": _round_choices})
+            # ⑤a narration：预写直出，不调LLM
+            if _round["mode"] == "narration":
+                _eff = chat_service._apply_effect(conv, body.content)
+                if _eff is not None:
+                    conv.affinity = min(1.0, round(conv.affinity + _eff, 4))
+                reply = _round["text"]
+                db.add(Message(conversation_id=conv.id, role="scene", content=reply))
+                db.commit()
+                _sc = (chat_service._CHAPTER_SCENES.get(body.chapter) if body.chapter is not None
+                       else (chat_service._data.get("episodes", [])[_round.get("chapter_idx", 1) - 1].get("scene", "") if 0 < _round.get("chapter_idx", 1) <= len(chat_service._data.get("episodes", [])) else "")) or ""
+                yield _sse("delta", {"t": reply})
+                yield _sse("done", {"scene": _sc, "reply": reply, "choices": _round_choices,
+                                    "chapter_title": _round.get("chapter_title", ""),
+                                    "chapter_idx": _round.get("chapter_idx", 1), "mode": "narration",
+                                    "affinity": round(conv.affinity, 2), "turns": conv.total_turns,
+                                    "quota_left": max(0, settings.free_rounds_per_day - chat_service.quota_used_today(db, user.id))})
+                return
+            # ⑤b line/roam：流式生成
+            _script_ctx = ""
+            if _round["mode"] == "line":
+                _script_ctx = f"导演指示【{_round.get('direction','')}】。本回合台词为预写剧本，内容与信息不可改，按导演指示微调语气使其自然：{_round['text']}"
+            elif _round["mode"] == "roam":
+                _script_ctx = f"自由漫游模式：{_round['hook']} 情绪基调：{_round['mood']}"
+            _sc_anchor = chat_service.SCENE_ANCHOR.get(_round.get('scene', ''), '')
+            if _sc_anchor:
+                _script_ctx += f"\n【当前时空（必须严格遵守）】{_sc_anchor}。回复里的（旁白）与【神态】只能发生在当前时空内，严禁提前描写尚未到达的场景。"
+            history = (db.query(Message).filter(Message.conversation_id == conv.id)
+                       .order_by(Message.id.desc()).limit(settings.context_window).all())[::-1]
+            sys_prompt = chat_service._assemble_system_prompt(ch, style_prompt, memories, _script_ctx, conv.affinity)
+            msgs = [{"role": "system", "content": sys_prompt}] + \
+                   [{"role": ("assistant" if m.role == "scene" else m.role), "content": m.content} for m in history]
+            buf, reply, _llm_failed = [], "", False
+            try:
+                async for piece in stream_chat(msgs):
+                    buf.append(piece)
+                    yield _sse("delta", {"t": piece})
+                reply = "".join(buf)
+                _fixed = safety_service.check_output(reply)
+                if _fixed and _fixed != reply:
+                    reply = _fixed
+                    yield _sse("replace", {"t": reply})   # 安全修正全文，前端以replace/done为准
+            except Exception as _le:
+                if _round["mode"] != "line":
+                    db.commit()
+                    yield _sse("error", {"detail": f"LLM调用失败: {_le}"}); return
+                reply = _round["text"]; _llm_failed = True
+                print('[llm] fail -> 预写兜底 (line)')
+            # ⑥ assistant入库 + 好感度结算
+            db.add(Message(conversation_id=conv.id, role="assistant", content=reply))
+            _eff = chat_service._apply_effect(conv, body.content)
+            conv.affinity = min(1.0, round(conv.affinity + (_eff if _eff is not None
+                               else chat_service._affinity_delta(body.content)), 4))
+            # ⑦ 周期性沉淀（不阻塞）
+            recent = [{"role": ("assistant" if m.role == "scene" else m.role), "content": m.content} for m in history]
+            if conv.total_turns % settings.memory_summary_interval == 0:
+                try:
+                    await memory_service.summarize_dialogue(db, user.id, conv.character_id, recent)
+                except Exception as _me:
+                    print("memory summarize error:", _me)
+            if conv.style_sync_on and conv.total_turns % settings.style_extract_interval == 0:
+                try:
+                    await style_service.extract_and_save(db, conv.user_id, recent, conv.total_turns)
+                except Exception as _se:
+                    print("style extract error:", _se)
+            db.commit()
+            _sc = (chat_service._CHAPTER_SCENES.get(body.chapter) if body.chapter is not None
+                   else (chat_service._data.get("episodes", [])[_round.get("chapter_idx", 1) - 1].get("scene", "") if 0 < _round.get("chapter_idx", 1) <= len(chat_service._data.get("episodes", [])) else "")) or ""
+            yield _sse("done", {"scene": _sc, "reply": reply, "choices": _round_choices,
+                                "chapter_title": _round.get("chapter_title", ""),
+                                "chapter_idx": _round.get("chapter_idx", 1), "mode": _round["mode"],
+                                "affinity": round(conv.affinity, 2), "turns": conv.total_turns,
+                                "quota_left": max(0, settings.free_rounds_per_day - chat_service.quota_used_today(db, user.id))})
+        except Exception as e:
+            yield _sse("error", {"detail": f"{type(e).__name__}: {e}"})
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
+                                      "X-Accel-Buffering": "no"})

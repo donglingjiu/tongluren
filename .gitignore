@@ -44,3 +44,10 @@ be-*.txt
 *-dump.txt
 frontend-dump.txt
 *.bak
+*.bak*
+backend/tongluren.db-*
+backend/uvi.log
+backend/uvi.err
+
+logs/
+*.log
