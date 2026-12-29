@@ -145,3 +145,18 @@ if _os5.path.isdir(_VUE_DIST):
     print("[P5] Vue dist 已接管 / ——Flutter SPA 退役")
 else:
     print("[P5] dist 缺失——维持现状")
+
+# ═══ P5B：按 name 清除根挂载（Mount.path 被 rstrip 为空串，path=="/" 永假——改用 name 定位） ═══
+import os as _os5b
+from starlette.routing import Mount as _StMount5b
+from fastapi.staticfiles import StaticFiles as _SF5b
+_VUE_DIST5b = _os5b.path.join(_os5b.path.dirname(_os5b.path.dirname(_os5b.path.dirname(_os5b.path.abspath(__file__)))), "dist")
+if _os5b.path.isdir(_VUE_DIST5b):
+    _n0 = len(app.router.routes)
+    app.router.routes = [_r for _r in app.router.routes
+                         if not (isinstance(_r, _StMount5b) and getattr(_r, "name", "") in ("web", "vue"))]
+    _n1 = len(app.router.routes)
+    app.mount("/", _SF5b(directory=_VUE_DIST5b, html=True), name="vue")
+    print("[P5B] 移除旧根挂载", _n0 - _n1, "个；Vue dist 接管 /")
+else:
+    print("[P5B] dist 缺失——维持现状")
