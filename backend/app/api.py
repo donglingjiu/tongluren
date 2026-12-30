@@ -354,17 +354,6 @@ def serve_scene_file(line_key: str, filename: str):
         raise HTTPException(404, "图片不存在")
     return _FileResp(f)
 
-def list_scene_images(line_key: str = "",
-                      user: User = Depends(get_current_user)):
-    base = _PxPath(__file__).resolve().parent / "web" / "scenes" / line_key
-    if not line_key or not base.exists():
-        return {"line_key": line_key, "items": []}
-    items = [{"url": f"/api/scene-file/{line_key}/{f.name}", "name": f.name,
-              "size_kb": round(f.stat().st_size / 1024, 1)}
-             for f in sorted(base.glob("*.png"),
-                             key=lambda x: x.stat().st_mtime, reverse=True)]
-    return {"line_key": line_key, "items": items}
-
 @router.get("/debug/llm-info")
 def llm_info():
     return {"resolved_model": llm.current_model,
