@@ -354,7 +354,6 @@ def serve_scene_file(line_key: str, filename: str):
         raise HTTPException(404, "图片不存在")
     return _FileResp(f)
 
-@router.get("/story/scene-images")
 def list_scene_images(line_key: str = "",
                       user: User = Depends(get_current_user)):
     base = _PxPath(__file__).resolve().parent / "web" / "scenes" / line_key
@@ -430,6 +429,16 @@ async def send_message_stream(conv_id: int, body: StreamIn,
                 _eff = chat_service._apply_effect(conv, body.content)
                 if _eff is not None:
                     conv.affinity = min(1.0, round(conv.affinity + _eff, 4))
+
+                # [M4] choice旗标结算落库（promise/careful/grit...）
+                _flag_hit = None
+                for _ep in (chat_service._data.get("episodes") or []):
+                    for _r in (_ep.get("rounds") or {}).values():
+                        for _c in (_r.get("choices") or []):
+                            if _c.get("text") == body.content and (_c.get("effect") or {}).get("flag"):
+                                _flag_hit = _c["effect"]["flag"]
+                if _flag_hit:
+                    conv.flags = list(conv.flags or []) + ([] if _flag_hit in (conv.flags or []) else [_flag_hit])
                 reply = _round["text"]
                 db.add(Message(conversation_id=conv.id, role="scene", content=reply))
                 db.commit()

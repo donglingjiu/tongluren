@@ -36,6 +36,7 @@ class Conversation(Base):
     style_sync_on: Mapped[bool] = mapped_column(Boolean, default=True)
     current_node_key: Mapped[str | None] = mapped_column(String(64))
     line_key: Mapped[str | None] = mapped_column(String(64))
+    flags: Mapped[list] = mapped_column(JSON, default=list)  # [M4] choice旗标(多结局地基)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
